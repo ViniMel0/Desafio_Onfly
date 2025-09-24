@@ -1,0 +1,92 @@
+{
+  "name": "Desafio Onfly",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        96,
+        -640
+      ],
+      "id": "fec31ca0-0fe0-4a29-baa2-a7d1af95740c",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "html": "{{ $json.body }}"
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        512,
+        -640
+      ],
+      "id": "d8fecee7-9e13-4d56-89a0-53006588beea",
+      "name": "HTML"
+    },
+    {
+      "parameters": {
+        "jsCode": "//  estrutura para montar os campos, min, max e com os parâmetros já definidos conforme o desafio\nconst returnData = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const rawMin = items[i].json.min;\n  const rawMax = items[i].json.max;\n\n  const parsedMin = Number.isFinite(Number(rawMin)) ? Math.floor(Number(rawMin)) : 1;\n  const parsedMax = Number.isFinite(Number(rawMax)) ? Math.floor(Number(rawMax)) : 100;\n\n  const min = Math.min(parsedMin, parsedMax);\n  const max = Math.max(parsedMin, parsedMax);\n\n  const result = Math.floor(Math.random() * (max - min + 1)) + min;\n\n  // HTML- não precisa recarregar a pagina ao pressionar o botão de gerar outro numero.\n  const body = `<!DOCTYPE html>\n  <html lang=\"pt-BR\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <title>Random Number Generator</title>\n    <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" />\n    <style>\n      body { font-family: Arial, sans-serif; background:#f5f7fb; margin:0; height:100vh; display:flex; align-items:center; justify-content:center; }\n      .card { width:280px; background: #ffffff; border-radius:8px; padding:18px; box-shadow:0 6px 18px rgba(20,30,50,0.08); text-align:left; }\n      .header { background:#dcd8ff; border-radius:6px; padding:6px 8px; text-align:center; margin-bottom:12px; font-weight:600; }\n      label { display:block; font-size:13px; margin-top:8px; color:#333; }\n      input[type=\"number\"] { width:100%; padding:8px; margin-top:6px; border-radius:6px; border:1px solid #e0e6ef; box-sizing:border-box; }\n      .row { display:flex; gap:8px; margin-top:12px; }\n      button { flex:1; padding:10px; border-radius:6px; border:none; background:#3b82f6; color:#fff; font-weight:600; cursor:pointer; }\n      button:active { transform:translateY(1px); }\n      .result { margin-top:14px; text-align:center; font-size:20px; font-weight:700; color:#111827; padding:10px; background:#f3f4f6; border-radius:6px; }\n      .footer { margin-top:8px; font-size:12px; color:#6b7280; text-align:center; }\n    </style>\n  </head>\n  <body>\n    <div class=\"card\" role=\"main\" aria-label=\"Gerador de número aleatório\">\n      <div class=\"header\">True Random Number Generator</div>\n\n      <label for=\"min\">Mínimo 1</label></br>\n      <input id=\"min\" type=\"number\" value=\"${min}\" />\n\n      <label for=\"max\">Máximo 100</label>\n      <input id=\"max\" type=\"number\" value=\"${max}\" />\n\n      <div class=\"row\">\n        <button id=\"btnGenerate\" type=\"button\">Gerar número</button>\n      </div>\n\n      <div id=\"resultado\" class=\"result\">Result: ${result}</div>\n\n      <div id=\"footer-ts\" class=\"footer\">Min: ${min}, Max: ${max} — ${new Date().toISOString()}</div>\n    </div>\n\n    <script>\n      // Atribui eventos após o DOM carregar\n      document.addEventListener('DOMContentLoaded', function () {\n        const btn = document.getElementById('btnGenerate');\n        const minInput = document.getElementById('min');\n        const maxInput = document.getElementById('max');\n        const resultado = document.getElementById('resultado');\n        const footer = document.getElementById('footer-ts');\n\n        function gerarLocalmente() {\n          const min = Number.isFinite(Number(minInput.value)) ? Math.floor(Number(minInput.value)) : 1;\n          const max = Number.isFinite(Number(maxInput.value)) ? Math.floor(Number(maxInput.value)) : 100;\n          if (min > max) {\n            resultado.innerText = 'Erro: Mínimo não pode ser maior que Máximo';\n            return;\n          }\n          const novo = Math.floor(Math.random() * (max - min + 1)) + min;\n          resultado.innerText = 'Result: ' + novo;\n          footer.innerText = 'Min: ' + min + ', Max: ' + max + ' — ' + new Date().toISOString();\n        }\n\n        // Tenta pegar um numero de um servidor - caso exista\n        // Se falhar, faz geração local (no front).\n        async function gerarComFallback() {\n          // ajustar este caminho se você criar um webhook JSON específico (ex: /random-api)\n          const apiUrl = window.location.href.replace(/\\\\?.*$/, '') + '?json=1';\n          try {\n            const resp = await fetch(apiUrl, { method: 'GET', cache: 'no-store' });\n            // caso o servidor retorne HTML, e nao dados, o codigo gera o numero sozinho\n            const contentType = resp.headers.get('content-type') || '';\n            if (contentType.includes('application/json')) {\n              const data = await resp.json();\n              const r = data?.randomNumber?.result;\n              const mn = data?.randomNumber?.min ?? minInput.value;\n              const mx = data?.randomNumber?.max ?? maxInput.value;\n              if (typeof r === 'number') {\n                resultado.innerText = 'Result: ' + r;\n                footer.innerText = 'Min: ' + mn + ', Max: ' + mx + ' — ' + (data.timestamp ?? new Date().toISOString());\n                return;\n              }\n            }\n          } catch (e) {\n            // se der erro (link do servidor nao existe), gera um numero no navegador mesmo.\n          }\n          // fallback\n          gerarLocalmente();\n        }\n\n        // Por padrão, usamos a geração local (rápida e sem chamadas ao servidor).\n        // Se preferir sempre gerar no servidor, substitua gerarLocalmente por gerarComFallback no listener.\n        btn.addEventListener('click', gerarLocalmente);\n      });\n    </script>\n  </body>\n  </html>\n  `;\n\n  returnData.push({\n    json: {\n      randomNumber: { min, max, result },\n      timestamp: new Date().toISOString(),\n      body,\n    },\n  });\n}\n\nreturn returnData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        -640
+      ],
+      "id": "c4b2270f-1740-42c1-81e3-a05c61d82b7e",
+      "name": "Monta a estrutura min, max, resultado"
+    },
+    {
+      "parameters": {
+        "content": "## A estrutura basicamente possui um node code para montar a lógica do desafio já com os dados no min e max, deixando randômico quando é executado, passando para o node html um visual com a ação do desafio.",
+        "height": 224,
+        "width": 624
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        80,
+        -896
+      ],
+      "id": "7024b792-49f7-4950-9a43-798f79c2eedb",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Monta a estrutura min, max, resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta a estrutura min, max, resultado": {
+      "main": [
+        [
+          {
+            "node": "HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "81ef8fc6-843e-4bd6-a872-e8a3cf9ec1b6",
+  "meta": {
+    "templateId": "ready-to-run-ai-workflow-v1",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ce2631d69a998742366154d80375991b862990ea6a677e0d695654a06fd19ede"
+  },
+  "id": "h9ODs1jBKqzwh4N9",
+  "tags": []
+}
